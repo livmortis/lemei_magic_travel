@@ -1,0 +1,5 @@
+css = open('src/style.css').read()
+js = open('build/game.bundle.js').read().replace('</script', '<\\/script')
+html = open('src/index.template.html').read().replace('/*STYLE*/', css).replace('/*JS*/', js)
+open('乐美公主的萌可冒险.html', 'w').write(html)
+print(len(html))
