@@ -20,15 +20,6 @@ body, canvas, #ui, #ui * { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http
 #count{min-width:110px;height:58px;padding:0 18px;border-radius:40px;background:#fff;border:4px solid #ff5fa8;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:bold;color:#ff4f8b;}
 #count.pop{animation:pop .6s;}
 #book{display:none!important;}
-#bookbtn{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.86);padding:6px 16px 6px 10px;border-radius:40px;border:4px solid #ffd1e6;box-shadow:0 4px 14px rgba(0,0,0,.15);cursor:pointer;}
-#bookcount{font:bold 22px "PingFang SC","Hiragino Sans GB",sans-serif;color:#e0468c;}
-#bookpanel{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(255,200,225,.35);pointer-events:auto;}
-#bookpanel.open{display:flex;}
-#bookgrid{display:grid;grid-template-columns:repeat(10,58px);gap:8px;background:rgba(255,250,252,.96);padding:18px;border-radius:26px;border:5px solid #ffb3d1;box-shadow:0 8px 30px rgba(0,0,0,.18);}
-.bslot{width:54px;height:54px;border-radius:50%;background:#fff;border:3px solid #f3d6e4;display:flex;align-items:center;justify-content:center;}
-.bslot svg{width:44px;height:44px;filter:brightness(0) opacity(.18);}
-.bslot.got{border-color:#ff5fa8;}
-.bslot.got svg{filter:none;}
 #codexbtn{position:absolute;top:12px;right:16px;display:flex;flex-direction:column;align-items:center;background:rgba(255,255,255,.88);border:4px solid #ffd1e6;border-radius:22px;padding:4px 10px 2px;box-shadow:0 4px 14px rgba(0,0,0,.15);cursor:pointer;pointer-events:auto;}
 #codexcount{font:bold 18px "PingFang SC","Hiragino Sans GB",sans-serif;color:#e0468c;margin-top:-4px;}
 #codexbtn.bump{animation:cxbump .9s;}

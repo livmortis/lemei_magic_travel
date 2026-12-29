@@ -1771,10 +1771,37 @@ if (G.transformed) G.transformUntil = Date.now() + TRANSFORM_MS;
 function sceneOf(place) { return place === 'home' ? home.scene : garden.scene; }
 function particles() { return G.place === 'home' ? particlesHome : particlesGarden; }
 
-// followers list (ordered)
+// followers list (ordered). Followers are chosen in the collection book (up to 5); heart always follows separately.
+function activeFollowerIds() {
+  if (!Array.isArray(G.followPick)) {
+    let raw = null; try { raw = localStorage.getItem('mengke-follow-v1'); } catch (e) {}
+    if (raw == null) {
+      // old saves that already have friends but never chose in the book: keep the first friends following instead of hiding them
+      G.followPick = [...G.friends].filter(id => id !== 'heart').slice(0, 5);
+      if (G.followPick.length) { try { localStorage.setItem('mengke-follow-v1', JSON.stringify(G.followPick)); } catch (e) {} }
+    } else { try { G.followPick = JSON.parse(raw); } catch (e) { G.followPick = []; } }
+    if (!Array.isArray(G.followPick)) G.followPick = [];
+  }
+  G.followPick = G.followPick.filter(id => G.friends.has(id) && id !== 'heart').slice(0, 5);
+  return G.followPick.slice();
+}
+window.__activeFollowerIds = activeFollowerIds;
+function refreshFollowers() {
+  if (G.place === 'home') return;
+  const act = activeFollowerIds();
+  hidden.forEach(h => {
+    if (h.state !== 'friend') return;
+    const on = act.includes(h.id);
+    h.mesh.visible = on;
+    if (on && h.mesh.parent !== sceneOf(G.place)) sceneOf(G.place).add(h.mesh);
+    if (on && h.mesh.position.distanceTo(lemei.position) > 14) h.mesh.position.set(lemei.position.x + rand(-2, 2), 0, lemei.position.z + 3);
+    h.mesh.scale.setScalar(1);
+  });
+}
 function followers() {
   const arr = [heart];
-  for (const h of hidden) if (!h.extra && (h.state === 'friend' || h.state === 'athome')) arr.push(h.mesh);
+  const act = activeFollowerIds();
+  for (const id of act) { const h = hidden.find(x => x.id === id); if (h && h.state === 'friend') arr.push(h.mesh); }
   return arr;
 }
 
@@ -2064,18 +2091,9 @@ function showRing(p, best) {
 
 function clampToBounds(p) {
   if (G.place === 'home') { const r = Math.hypot(p.x, p.z); if (r > 20.4) { p.x *= 20.4 / r; p.z *= 20.4 / r; } return p; }
+  if (G.place === 'bakery') { p.x = clamp(p.x, -7.4, 7.4); p.z = clamp(p.z, -5.2, 6.4); return p; }
   const b = garden.bounds;
   p.x = clamp(p.x, b.minX, b.maxX); p.z = clamp(p.z, b.minZ, b.maxZ);
-  if (!G.transformed) {
-    // block the north-east new area: keep out of half-plane beyond blocker
-    // blocker line from (12,-10) to (18,-15): line x + z = 2 .. roughly. Keep x + z? define: region where x > 11 and z < -9 and (x - 11) + (-9 - z) > 1
-    if (p.x > 11 && p.z < -9) {
-      const k = (p.x - 11) + (-9 - p.z);
-      if (k > 0.5) { // push back toward the line
-        const over = k - 0.5; p.x -= over / 2; p.z += over / 2;
-      }
-    }
-  }
   return p;
 }
 
@@ -2634,14 +2652,6 @@ window.__game = { G, lemei, heart, hidden, camera, goTo, THREE, home, garden, sa
   // ---------- unlock the old "new path" so 花花萌可 and the north-east are reachable ----------
   hidden.forEach(h => { if (h.needsPath) h.needsPath = false; });
   garden.blocker.visible = false;
-  const _clamp = clampToBounds;
-  clampToBounds = function (p) {
-    const wasT = G.transformed; G.transformed = true;
-    const r = _clamp(p);
-    G.transformed = wasT;
-    if (G.place === 'bakery') { p.x = clamp(p.x, -7.4, 7.4); p.z = clamp(p.z, -5.2, 6.4); }
-    return r;
-  };
 
   // ---------- names: replace 躲躲萌可 (season 3) with 恋恋萌可 ----------
   PINGS.hide.name = '恋恋萌可'; PINGS.hide.color = '#ffb3d1'; PINGS.hide.color2 = '#ff8fbe';
@@ -2687,7 +2697,6 @@ window.__game = { G, lemei, heart, hidden, camera, goTo, THREE, home, garden, sa
 
   // ---------- flee further and faster, into open ground ----------
   // (handled by wrapping the fleeing update through mesh speed: increase flee distance targets when fleeing starts)
-  const fleeWatch = new Map();
 
   // ---------- followers: up to 5 (heart + 4 newest friends); the rest wait at the cabin ----------
   if (!G.friendOrder) G.friendOrder = [...G.friends];
@@ -2700,87 +2709,13 @@ window.__game = { G, lemei, heart, hidden, camera, goTo, THREE, home, garden, sa
     if (window.__codexNewCatch) window.__codexNewCatch(h.id);
     refreshFollowers();
   };
-  function activeFollowerIds() {
-    // followers are chosen in the collection book (up to 5); heart always follows separately
-    if (!Array.isArray(G.followPick)) {
-      let raw = null; try { raw = localStorage.getItem('mengke-follow-v1'); } catch (e) {}
-      if (raw == null) {
-        // old saves that already have friends but never chose in the book: keep the first friends following instead of hiding them
-        G.followPick = [...G.friends].filter(id => id !== 'heart').slice(0, 5);
-        if (G.followPick.length) { try { localStorage.setItem('mengke-follow-v1', JSON.stringify(G.followPick)); } catch (e) {} }
-      } else { try { G.followPick = JSON.parse(raw); } catch (e) { G.followPick = []; } }
-      if (!Array.isArray(G.followPick)) G.followPick = [];
-    }
-    G.followPick = G.followPick.filter(id => G.friends.has(id) && id !== 'heart').slice(0, 5);
-    return G.followPick.slice();
-  }
-  window.__activeFollowerIds = activeFollowerIds;
-  function refreshFollowers() {
-    if (G.place === 'home') return;
-    const act = activeFollowerIds();
-    hidden.forEach(h => {
-      if (h.state !== 'friend') return;
-      const on = act.includes(h.id);
-      h.mesh.visible = on;
-      if (on && h.mesh.parent !== sceneOf(G.place)) sceneOf(G.place).add(h.mesh);
-      if (on && h.mesh.position.distanceTo(lemei.position) > 14) h.mesh.position.set(lemei.position.x + rand(-2, 2), 0, lemei.position.z + 3);
-      h.mesh.scale.setScalar(1);
-    });
-  }
-  followers = function () {
-    const arr = [heart];
-    const act = activeFollowerIds();
-    for (const id of act) { const h = hidden.find(x => x.id === id); if (h && h.state === 'friend') arr.push(h.mesh); }
-    return arr;
-  };
 
-  // ---------- collection book: a button that opens 50 slots ----------
-  const bookBtn = document.createElement('button');
-  bookBtn.id = 'bookbtn';
-  bookBtn.innerHTML = '<svg viewBox="0 0 64 64" width="40" height="40"><rect x="10" y="8" width="44" height="48" rx="6" fill="#ff8fbe"/><rect x="16" y="8" width="38" height="48" rx="5" fill="#fff6fa"/><path d="M35 40 c-8-6-12-10-12-15 a6 6 0 0 1 12-2 a6 6 0 0 1 12 2 c0 5-4 9-12 15z" fill="#ff5a9a"/></svg><span id="bookcount"></span>';
-  document.getElementById('ui').appendChild(bookBtn);
-  const panel = document.createElement('div');
-  panel.id = 'bookpanel';
-  panel.innerHTML = '<div id="bookgrid"></div>';
-  document.getElementById('ui').appendChild(panel);
-  let panelOpen = false;
-  bookBtn.addEventListener('click', () => { panelOpen = !panelOpen; panel.classList.toggle('open', panelOpen); AudioFX.play('pop'); });
-  panel.addEventListener('click', e => { if (e.target === panel) { panelOpen = false; panel.classList.remove('open'); } });
-  const allBook = () => ['heart', ...hidden.map(h => h.id)];
-  const _updateUI = updateUI;
-  updateUI = function () {
-    _updateUI();
-    const found = hidden.filter(h => G.friends.has(h.id)).length;
-    const bc = document.getElementById('bookcount'); if (bc) bc.textContent = found + ' / ' + FINDABLE_TOTAL;
-    const grid = document.getElementById('bookgrid');
-    grid.innerHTML = '';
-    for (const id of allBook()) {
-      const got = id === 'heart' || G.friends.has(id);
-      const d = document.createElement('div');
-      d.className = 'bslot' + (got ? ' got' : '');
-      d.innerHTML = pingIconSVG(PINGS[id], false);
-      grid.appendChild(d);
-    }
-  };
-  updateUI();
+  // (旧版 collection book 按钮/面板已由 codex 图鉴取代，此处不再创建 bookbtn/bookpanel)
 
   // ---------- closer camera ----------
   // camera distance restored to the 20:28 / 20:47 big-map view (Kairos asked for that field of view)
-  const _updateCameraWide = updateCamera;
-  updateCamera = function () {
-    G.camYaw = Math.PI;
-    _updateCameraWide(1);
-    return;
-    const indoor = G.place === 'home' || G.place === 'bakery';
-    const back = indoor ? 10.5 : 10.6;
-    const height = indoor ? 11.5 : 10.4;
-    const fx = Math.sin(G.camYaw), fz = Math.cos(G.camYaw);
-    camPos.set(lemei.position.x - fx * back, height, lemei.position.z - fz * back);
-    camTarget.set(lemei.position.x + fx * 1.0, 1.2, lemei.position.z + fz * 1.0);
-    camera.position.copy(camPos);
-    camera.lookAt(camTarget);
-  };
-  updateCamera();
+  // camera stays rigidly high and pulled back (the "20:28 / 20:47 big-map view").
+  // updateCamera already handles this; nothing further to patch here.
 
   // ---------- borders: replace flat green walls with rows of round bushes, trees and flowers ----------
   const borderBoxes = [];
@@ -3231,9 +3166,6 @@ CODEX_IMG["月影萌可"] = "data:image/webp;base64,UklGRu5SAABXRUJQVlA4WAoAAAAQ
   const spreads = Math.ceil(entries.length / PER_SPREAD);
   let spread = 0;
 
-  const oldBtn = document.getElementById('bookbtn'); if (oldBtn) oldBtn.style.display = 'none';
-  const oldPanel = document.getElementById('bookpanel'); if (oldPanel) oldPanel.style.display = 'none';
-
   const btn = document.createElement('button');
   btn.id = 'codexbtn';
   btn.innerHTML = `<svg viewBox="0 0 80 80" width="64" height="64"><rect x="12" y="8" width="56" height="64" rx="8" fill="#ff7fb4"/><rect x="20" y="8" width="48" height="64" rx="6" fill="#fff4f9"/><rect x="12" y="8" width="10" height="64" rx="4" fill="#f25f9c"/><path d="M44 50 c-9-6-13-11-13-16 a6.5 6.5 0 0 1 13-2 a6.5 6.5 0 0 1 13 2 c0 5-4 10-13 16z" fill="#ff5a9a"/><circle cx="64" cy="40" r="6" fill="#ffd34d" stroke="#e0a800" stroke-width="2"/></svg><span id="codexcount"></span>`;
@@ -3554,7 +3486,9 @@ CODEX_IMG["月影萌可"] = "data:image/webp;base64,UklGRu5SAABXRUJQVlA4WAoAAAAQ
   function factoryFor(name) {
     const n = NUM[name];
     const f = n && charModules[n];
-    return typeof f === 'function' ? f : null;
+    if (typeof f !== 'function') return null;
+    // combined 模块的 create 需要 num 参数来选择具体角色；独立模块忽略第二个参数
+    return (THREE) => f(THREE, n);
   }
   const hf = factoryFor(PINGS.heart.name);
   if (hf) adopt(heart, hf(THREE));
@@ -3587,7 +3521,6 @@ CODEX_IMG["月影萌可"] = "data:image/webp;base64,UklGRu5SAABXRUJQVlA4WAoAAAAQ
     if (wrap) wrap.scale.multiplyScalar(k);
     rows.push({ name, before: +h.toFixed(2), k: +k.toFixed(3) });
   };
-  const names = {};
   hidden.forEach(h => fit(h.mesh, PINGS[h.id].name));
   window.__pingSizes = () => ({ target: +target.toFixed(2), rows });
 })();
@@ -3822,13 +3755,7 @@ CODEX_IMG["月影萌可"] = "data:image/webp;base64,UklGRu5SAABXRUJQVlA4WAoAAAAQ
 
   makeToon(deco);
 
-  // ---------- bounds ----------
-  const _clampHome = clampToBounds;
-  clampToBounds = function (p) {
-    const r = _clampHome(p);
-    if (G.place === 'home') { const d = Math.hypot(p.x, p.z); if (d > WALK_R) { p.x *= WALK_R / d; p.z *= WALK_R / d; } }
-    return p;
-  };
+  // ---------- bounds (home walk radius already handled in clampToBounds; WALK_R === 20.4 there) ----------
 
   // ---------- spread friends across the bigger room ----------
   function blocked(x, z, pad = .6) {
